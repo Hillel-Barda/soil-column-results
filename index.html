@@ -109,13 +109,16 @@ async function chartPng(id){const c=CH[id];if(!c)return null;const W=1100,H=640,
   const props=["fill","stroke","stroke-width","stroke-dasharray","stroke-opacity","opacity","font-size","font-family","font-weight","visibility"];
   const src=[sv,...sv.querySelectorAll("*")],cl=sv.cloneNode(true),dst=[cl,...cl.querySelectorAll("*")];
   src.forEach((e,i)=>{const cs=getComputedStyle(e);props.forEach(p=>{const v=cs.getPropertyValue(p);if(v)dst[i].style.setProperty(p,v)})});
-  cl.querySelectorAll(".hv").forEach(e=>e.remove());cl.setAttribute("xmlns","http://www.w3.org/2000/svg");cl.setAttribute("width",W);cl.setAttribute("height",H);
+  /* bigger axis text for reports: values 17px, axis titles 19px semibold */
+  src.forEach((e,i)=>{if(e.tagName.toLowerCase()==="text"&&e.classList.contains("tk")){const t=e.textContent.trim(),isTitle=/[A-Za-z\u0590-\u05FF\u2082\u207B]/.test(t)&&!/^\d{1,2}\.\d{1,2}$/.test(t);
+   dst[i].style.setProperty("font-size",isTitle?"19px":"17px");if(isTitle)dst[i].style.setProperty("font-weight","600")}});
+  cl.querySelectorAll(".hv").forEach(e=>e.remove());const PX=36;cl.setAttribute("xmlns","http://www.w3.org/2000/svg");cl.setAttribute("viewBox",`${-PX} 0 ${W+2*PX} ${H}`);cl.setAttribute("width",W+2*PX);cl.setAttribute("height",H);
   const leg=document.createElement("div");leg.innerHTML=c.legend?c.legend():"";const items=[...leg.querySelectorAll("span")].map(sp=>{const i=sp.querySelector("i");return{c:i?i.style.background||i.style.backgroundColor:"",t:sp.textContent.trim()}}).filter(x=>x.t);
-  const sc=2,TOP=64,BOT=items.length?56:20,cv=document.createElement("canvas");cv.width=W*sc;cv.height=(H+TOP+BOT)*sc;const g=cv.getContext("2d");g.scale(sc,sc);
-  const css=getComputedStyle(document.documentElement);g.fillStyle=css.getPropertyValue("--card").trim()||"#fff";g.fillRect(0,0,W,H+TOP+BOT);
-  g.fillStyle=css.getPropertyValue("--ink").trim()||"#1f2937";g.font="600 24px Segoe UI, Calibri, Arial, sans-serif";g.textAlign="center";g.fillText(c.title,W/2,40);
-  const img=new Image();await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(cl))});g.drawImage(img,0,TOP,W,H);
-  if(items.length){g.font="16px Segoe UI, Calibri, Arial, sans-serif";g.textAlign="left";const widths=items.map(x=>g.measureText(x.t).width+40),tot=widths.reduce((a,b)=>a+b,0);let x=(W-tot)/2;const y=H+TOP+30;
+  const sc=2,TOP=64,BOT=items.length?56:20,cv=document.createElement("canvas"),WW=W+2*PX;cv.width=WW*sc;cv.height=(H+TOP+BOT)*sc;const g=cv.getContext("2d");g.scale(sc,sc);
+  const css=getComputedStyle(document.documentElement);g.fillStyle=css.getPropertyValue("--card").trim()||"#fff";g.fillRect(0,0,WW,H+TOP+BOT);
+  g.fillStyle=css.getPropertyValue("--ink").trim()||"#1f2937";g.font="600 24px Segoe UI, Calibri, Arial, sans-serif";g.textAlign="center";g.fillText(c.title,WW/2,40);
+  const img=new Image();await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(cl))});g.drawImage(img,0,TOP,WW,H);
+  if(items.length){g.font="16px Segoe UI, Calibri, Arial, sans-serif";g.textAlign="left";const widths=items.map(x=>g.measureText(x.t).width+40),tot=widths.reduce((a,b)=>a+b,0);let x=(WW-tot)/2;const y=H+TOP+30;
    items.forEach((it,k)=>{g.fillStyle=it.c||"#888";g.fillRect(x,y-8,18,5);g.fillStyle=css.getPropertyValue("--ink").trim()||"#1f2937";g.fillText(it.t,x+24,y);x+=widths[k]})}
   return await new Promise(r=>cv.toBlob(r,"image/png"))}finally{host.remove()}}
 const fname=id=>(CH[id]?CH[id].title:"graph").replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g," ").trim()+".png";
