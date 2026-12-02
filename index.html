@@ -323,7 +323,7 @@ function render(){
   pair(PR,PT,{name:"Phosphorus (PO₄)",unit:"PO₄ (mg/L)",trend:"pTrend",leg:"pTrendLeg",prof:"pProf",sm:"psm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false}))})}
  if(D.ph&&D.ph.rows.length){const HR=D.ph.rows,HT=HR.map(r=>{const k=F.rows.findIndex(x=>x[0]===r[0]);return k>=0&&F.times?F.times[k]:null});
   pair(HR,HT,{name:"pH",unit:"pH",auto:1,nCols:7,trend:"hTrend",leg:"hTrendLeg",prof:"hProf",sm:"hsm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false})).concat([{t:"Drainage",col:5,c:"#8a5a2b",own:false},{t:"Control",col:6,c:"#C0392B",own:false}])})}
- if(D.o2&&D.o2.rows.length)pair(D.o2.rows,D.o2.times,{name:"O₂",unit:"O₂ (%)",dmin:Math.min(...depth.map(d=>parseFloat(d)).filter((d,i)=>D.o2.rows.some(r=>r[2][i]!=null))),trend:"oTrend",leg:"oTrendLeg",prof:"oProf",sm:"osm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false})).filter(p=>D.o2.rows.some(r=>r[2][p.col]!=null))});
+ if(D.o2&&D.o2.rows.length)pair(D.o2.rows,D.o2.times,{name:"O₂",unit:"O₂ (%)",trend:"oTrend",leg:"oTrendLeg",prof:"oProf",sm:"osm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false})).filter(p=>D.o2.rows.some(r=>r[2][p.col]!=null))});
  {const setNut=k=>{window._nut=k;document.getElementById("nutN").hidden=k!=="n";document.getElementById("nutP").hidden=k!=="p";document.getElementById("nutH").hidden=k!=="h";document.getElementById("nutO").hidden=k!=="o";
    document.querySelectorAll("#nutBtn button").forEach(b=>{const on=b.dataset.k===k;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})};
   document.querySelectorAll("#nutBtn button").forEach(b=>b.onclick=()=>setNut(b.dataset.k));setNut(window._nut||"n")}
