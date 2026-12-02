@@ -276,7 +276,8 @@ function render(){
   let g=`<svg viewBox="0 0 ${W} ${H}">`;
   for(let v=yMin;v<=yMax+1e-9;v+=st)g+=`<line class="gr" x1="${Lm}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tk" x="${Lm-4}" y="${Y(v)+3}" text-anchor="end">${+v.toFixed(2)}</text>`;
   const m0=Math.ceil(dms(x0-pad)/864e5)*864e5,nd=Math.floor((dms(x1+pad)-m0)/864e5)+1,every=Math.max(1,Math.ceil(nd/(big?14:4)));
-  for(let k=0;k<nd;k+=every){const x=(m0+k*864e5-T0)/864e5;g+=`<text class="tk" x="${X(x)}" y="${H-B+14}" text-anchor="middle">${dlab(x)}</text>`}
+  if(pts.length<=4)pts.forEach(p=>g+=`<text class="tk" x="${X(p[0])}" y="${H-B+14}" text-anchor="middle">${dlab(p[0])}</text>`);
+  else for(let k=0;k<nd;k+=every){const x=(m0+k*864e5-T0)/864e5;g+=`<text class="tk" x="${X(x)}" y="${H-B+14}" text-anchor="middle">${dlab(x)}</text>`}
   g+=`<line class="ax" x1="${Lm}" x2="${W-R}" y1="${H-B}" y2="${H-B}"/>`;
   if(big)g+=`<text class="tk" x="${(Lm+W-R)/2}" y="${H-6}" text-anchor="middle">Sampling date</text><text class="tk" transform="translate(16,${(T+H-B)/2}) rotate(-90)" text-anchor="middle">${cf.unit}</text>`;
   g+=`<path d="${pts.map((p,j)=>(j?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="${DCi}" stroke-width="${big?3:2}"/>`;
@@ -293,7 +294,7 @@ function render(){
   pair(PR,PT,{name:"Phosphorus (PO₄)",unit:"PO₄ (mg/L)",trend:"pTrend",leg:"pTrendLeg",prof:"pProf",sm:"psm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false}))})}
  if(D.ph&&D.ph.rows.length){const HR=D.ph.rows,HT=HR.map(r=>{const k=F.rows.findIndex(x=>x[0]===r[0]);return k>=0&&F.times?F.times[k]:null});
   pair(HR,HT,{name:"pH",unit:"pH",auto:1,nCols:7,trend:"hTrend",leg:"hTrendLeg",prof:"hProf",sm:"hsm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false})).concat([{t:"Drainage",col:5,c:"#8a5a2b",own:false},{t:"Control",col:6,c:"#C0392B",own:false}])})}
- if(D.o2&&D.o2.rows.length)pair(D.o2.rows,D.o2.times,{name:"O₂",unit:"O₂ (%)",trend:"oTrend",leg:"oTrendLeg",prof:"oProf",sm:"osm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false}))});
+ if(D.o2&&D.o2.rows.length)pair(D.o2.rows,D.o2.times,{name:"O₂",unit:"O₂ (%)",trend:"oTrend",leg:"oTrendLeg",prof:"oProf",sm:"osm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false})).filter(p=>D.o2.rows.some(r=>r[2][p.col]!=null))});
  {const setNut=k=>{window._nut=k;document.getElementById("nutN").hidden=k!=="n";document.getElementById("nutP").hidden=k!=="p";document.getElementById("nutH").hidden=k!=="h";document.getElementById("nutO").hidden=k!=="o";
    document.querySelectorAll("#nutBtn button").forEach(b=>{const on=b.dataset.k===k;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})};
   document.querySelectorAll("#nutBtn button").forEach(b=>b.onclick=()=>setNut(b.dataset.k));setNut(window._nut||"n")}
