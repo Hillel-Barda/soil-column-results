@@ -50,6 +50,11 @@ tr:nth-child(even) td{background:var(--zebra)}td.hi{font-weight:700}
 .ct{font-size:12px;font-weight:600;text-align:center;color:var(--ink)}
 .zoom{position:relative;cursor:zoom-in;transition:box-shadow .15s,transform .15s}
 .zoom:hover,.zoom:focus-visible{box-shadow:0 4px 14px var(--shadow),0 0 0 2px var(--blue);outline:none}
+.zoom .gtools{position:absolute;top:6px;right:34px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.zoom:hover .gtools,.zoom:focus-within .gtools{opacity:1}
+.gtools button{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--mute);display:grid;place-items:center;cursor:pointer;padding:0}
+.gtools button:hover,.gtools button:focus-visible{color:var(--blue);border-color:var(--blue);outline:none}
+@media (hover:none){.zoom .gtools{opacity:1}}
 .zoom .xp{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--mute);background:var(--card);opacity:.55;transition:opacity .15s}
 .zoom:hover .xp,.zoom:focus-visible .xp{opacity:1;color:var(--blue)}
 svg{width:100%;display:block}
@@ -84,7 +89,7 @@ footer{padding-block:16px;color:var(--mute);font-size:12px;border-top:1px solid 
 <nav class="pad"><a href="#fda">FDA activity</a><a href="#nutrients">Soil chemistry</a><a href="#compare">Compare sensors</a><a href="#corr">Compare measurements</a><a href="#grid">All sensor graphs</a></nav>
 <main class="pad" id="main"><div class="card empty-state" id="empty">Loading the latest results from Results.xlsx and the CR300 logger…</div></main>
 <div class="tip" id="tip" hidden></div>
-<div class="ov" id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovT"><div class="ovp"><div class="ovh"><h3 id="ovT"></h3><button id="ovPrev" aria-label="Previous graph">←</button><button id="ovNext" aria-label="Next graph">→</button><button id="ovX">Close</button></div><div class="ovb" id="ovB"></div><div class="leg" id="ovL"></div><div class="ovf">Hover to read values · Esc to close · ← → for other graphs</div></div></div>
+<div class="ov" id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovT"><div class="ovp"><div class="ovh"><h3 id="ovT"></h3><button id="ovCopy" type="button">Copy</button><button id="ovSave" type="button">Save PNG</button><button id="ovPrev" aria-label="Previous graph">←</button><button id="ovNext" aria-label="Next graph">→</button><button id="ovX">Close</button></div><div class="ovb" id="ovB"></div><div class="leg" id="ovL"></div><div class="ovf">Hover to read values · Esc to close · ← → for other graphs</div></div></div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -94,6 +99,29 @@ const DC=["#9fd08a","#3E9B4F","#2F6FB3","#7B3FA0","#1e3a5f"];
 const names=["1","2","3","5","Control"];
 const tip=document.getElementById("tip");
 const CH={};let order=[];let cur=0;let D=null;
+const ICOPY='<svg viewBox="0 0 16 16" width="13" height="13"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+const ISAVE='<svg viewBox="0 0 16 16" width="13" height="13"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const GT=id=>`<span class="gtools"><button type="button" data-copy="${id}" title="Copy graph as image" aria-label="Copy graph as image">${ICOPY}</button><button type="button" data-save="${id}" title="Save graph as PNG" aria-label="Save graph as PNG">${ISAVE}</button></span>`;
+/* render a registered chart at a fixed size with its title and legend, as a PNG blob */
+async function chartPng(id){const c=CH[id];if(!c)return null;const W=1100,H=640,host=document.createElement("div");
+ host.style.cssText=`position:fixed;left:-10000px;top:0;width:${W}px;height:${H}px`;document.body.appendChild(host);
+ try{c.draw(host,{w:W,h:H});const sv=host.querySelector("svg");if(!sv)return null;
+  const props=["fill","stroke","stroke-width","stroke-dasharray","stroke-opacity","opacity","font-size","font-family","font-weight","visibility"];
+  const src=[sv,...sv.querySelectorAll("*")],cl=sv.cloneNode(true),dst=[cl,...cl.querySelectorAll("*")];
+  src.forEach((e,i)=>{const cs=getComputedStyle(e);props.forEach(p=>{const v=cs.getPropertyValue(p);if(v)dst[i].style.setProperty(p,v)})});
+  cl.querySelectorAll(".hv").forEach(e=>e.remove());cl.setAttribute("xmlns","http://www.w3.org/2000/svg");cl.setAttribute("width",W);cl.setAttribute("height",H);
+  const leg=document.createElement("div");leg.innerHTML=c.legend?c.legend():"";const items=[...leg.querySelectorAll("span")].map(sp=>{const i=sp.querySelector("i");return{c:i?i.style.background||i.style.backgroundColor:"",t:sp.textContent.trim()}}).filter(x=>x.t);
+  const sc=2,TOP=64,BOT=items.length?56:20,cv=document.createElement("canvas");cv.width=W*sc;cv.height=(H+TOP+BOT)*sc;const g=cv.getContext("2d");g.scale(sc,sc);
+  const css=getComputedStyle(document.documentElement);g.fillStyle=css.getPropertyValue("--card").trim()||"#fff";g.fillRect(0,0,W,H+TOP+BOT);
+  g.fillStyle=css.getPropertyValue("--ink").trim()||"#1f2937";g.font="600 24px Segoe UI, Calibri, Arial, sans-serif";g.textAlign="center";g.fillText(c.title,W/2,40);
+  const img=new Image();await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(cl))});g.drawImage(img,0,TOP,W,H);
+  if(items.length){g.font="16px Segoe UI, Calibri, Arial, sans-serif";g.textAlign="left";const widths=items.map(x=>g.measureText(x.t).width+40),tot=widths.reduce((a,b)=>a+b,0);let x=(W-tot)/2;const y=H+TOP+30;
+   items.forEach((it,k)=>{g.fillStyle=it.c||"#888";g.fillRect(x,y-8,18,5);g.fillStyle=css.getPropertyValue("--ink").trim()||"#1f2937";g.fillText(it.t,x+24,y);x+=widths[k]})}
+  return await new Promise(r=>cv.toBlob(r,"image/png"))}finally{host.remove()}}
+const fname=id=>(CH[id]?CH[id].title:"graph").replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g," ").trim()+".png";
+async function saveChart(id){try{const b=await chartPng(id);if(!b)throw 0;const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=fname(id);document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast("Saved "+fname(id))}catch(e){toast("Couldn't save this graph")}}
+async function copyChart(id){try{if(!navigator.clipboard||!window.ClipboardItem)throw 0;await navigator.clipboard.write([new ClipboardItem({"image/png":chartPng(id).then(b=>{if(!b)throw 0;return b})})]);toast("Graph copied – paste it into Word, PowerPoint or an email")}catch(e){toast("Copy isn't supported in this browser – use Save instead")}}
+document.addEventListener("click",e=>{const c=e.target.closest("[data-copy]"),s=e.target.closest("[data-save]");if(c){e.stopPropagation();copyChart(c.dataset.copy)}else if(s){e.stopPropagation();saveChart(s.dataset.save)}},true);
 const XP='<span class="xp" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>';
 
 const T0=Date.UTC(2026,10,3,11,45),CTRL_OFF=(Date.UTC(2026,10,5,8,40)-T0)/864e5;
@@ -212,7 +240,7 @@ function chart(id,title,draw,legend){
  CH[id]={title,draw,legend};if(!order.includes(id))order.push(id);
  const el=document.getElementById(id);draw(el,false);
  const box=el.closest(".zoom");
- if(box&&!box.dataset.z){box.dataset.z=id;box.tabIndex=0;box.setAttribute("role","button");box.setAttribute("aria-label","Open "+title+" full screen");box.insertAdjacentHTML("beforeend",XP)}
+ if(box&&!box.dataset.z){box.dataset.z=id;box.tabIndex=0;box.setAttribute("role","button");box.setAttribute("aria-label","Open "+title+" full screen");box.insertAdjacentHTML("beforeend",XP+GT(id))}
 }
 document.addEventListener("click",e=>{const b=e.target.closest(".zoom");if(!b||e.target.closest("button"))return;openOv(b.dataset.z)});
 document.addEventListener("keydown",e=>{
@@ -222,9 +250,10 @@ let ovId=null,lastFocus=null;
 function drawOv(){const c=CH[ovId];if(!c)return;const b=document.getElementById("ovB");document.getElementById("ovT").textContent=c.title;
  c.draw(b,{w:Math.max(320,b.clientWidth),h:Math.max(220,b.clientHeight)});document.getElementById("ovL").innerHTML=c.legend?c.legend():""}
 function openOv(id){if(!CH[id])return;lastFocus=document.activeElement;ovId=id;const ov=document.getElementById("ov");ov.hidden=false;document.body.style.overflow="hidden";requestAnimationFrame(drawOv);document.getElementById("ovX").focus()}
+
 function closeOv(){document.getElementById("ov").hidden=true;tip.hidden=true;document.body.style.overflow="";ovId=null;lastFocus&&lastFocus.focus&&lastFocus.focus()}
 function step(d){const i=order.indexOf(ovId);ovId=order[(i+d+order.length)%order.length];drawOv()}
-document.getElementById("ovX").onclick=closeOv;document.getElementById("ovPrev").onclick=()=>step(-1);document.getElementById("ovNext").onclick=()=>step(1);
+document.getElementById("ovX").onclick=closeOv;document.getElementById("ovCopy").onclick=()=>copyChart(ovId);document.getElementById("ovSave").onclick=()=>saveChart(ovId);document.getElementById("ovPrev").onclick=()=>step(-1);document.getElementById("ovNext").onclick=()=>step(1);
 document.getElementById("ov").addEventListener("click",e=>{if(e.target.id==="ov")closeOv()});
 addEventListener("resize",()=>{if(ovId)drawOv()});
 
@@ -248,10 +277,10 @@ function render(){
  chart(cf.trend,cf.name+" – depth profile (latest vs previous)",(el,o)=>{
   const W=o?o.w:560,H=o?o.h:PH,big=!!o,Lm=big?70:54,R=big?30:22,T=big?58:46,B=big?30:24;
   const vals=R2.flatMap(r=>r[2].slice(0,5)).filter(v=>v!=null);const xr=nice(cf.auto?Math.min(...vals):0,Math.max(...vals),big?10:5);
-  const ymax=Math.max(...DEP),X=v=>Lm+(v-xr.lo)/(xr.hi-xr.lo)*(W-Lm-R),Y=dd=>T+dd/ymax*(H-T-B);
+  const ymax=Math.max(...DEP),ymin=cf.dmin||0,X=v=>Lm+(v-xr.lo)/(xr.hi-xr.lo)*(W-Lm-R),Y=dd=>T+(dd-ymin)/(ymax-ymin)*(H-T-B);
   let g=`<svg viewBox="0 0 ${W} ${H}">`;
   for(let v=xr.lo;v<=xr.hi+1e-9;v+=xr.st)g+=`<line class="gr" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H-B}"/><text class="tk" x="${X(v)}" y="${T-8}" text-anchor="middle">${xr.hi>=100?Math.round(v):v.toFixed(1)}</text>`;
-  for(let dd=0;dd<=ymax+1e-9;dd+=0.5)g+=`<text class="tk" x="${Lm-6}" y="${Y(dd)+3}" text-anchor="end">${dd.toFixed(1)}</text>`;
+  for(let dd=ymin;dd<=ymax+1e-9;dd+=0.5)g+=`<text class="tk" x="${Lm-6}" y="${Y(dd)+3}" text-anchor="end">${dd.toFixed(1)}</text>`;
   g+=`<line class="ax" x1="${Lm}" x2="${Lm}" y1="${T}" y2="${H-B}"/><line class="ax" x1="${Lm}" x2="${W-R}" y1="${T}" y2="${T}"/>`;
   g+=`<text class="tk" x="${(Lm+W-R)/2}" y="${big?20:14}" text-anchor="middle">${cf.unit}</text><text class="tk" transform="translate(${big?18:12},${(T+H-B)/2}) rotate(-90)" text-anchor="middle">Depth (m)</text>`;
   const path=r=>DEP.map((dd,i)=>[r[2][i],dd]).filter(p=>p[0]!=null).map((p,j)=>(j?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join("");
@@ -294,7 +323,7 @@ function render(){
   pair(PR,PT,{name:"Phosphorus (PO₄)",unit:"PO₄ (mg/L)",trend:"pTrend",leg:"pTrendLeg",prof:"pProf",sm:"psm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false}))})}
  if(D.ph&&D.ph.rows.length){const HR=D.ph.rows,HT=HR.map(r=>{const k=F.rows.findIndex(x=>x[0]===r[0]);return k>=0&&F.times?F.times[k]:null});
   pair(HR,HT,{name:"pH",unit:"pH",auto:1,nCols:7,trend:"hTrend",leg:"hTrendLeg",prof:"hProf",sm:"hsm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false})).concat([{t:"Drainage",col:5,c:"#8a5a2b",own:false},{t:"Control",col:6,c:"#C0392B",own:false}])})}
- if(D.o2&&D.o2.rows.length)pair(D.o2.rows,D.o2.times,{name:"O₂",unit:"O₂ (%)",trend:"oTrend",leg:"oTrendLeg",prof:"oProf",sm:"osm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false})).filter(p=>D.o2.rows.some(r=>r[2][p.col]!=null))});
+ if(D.o2&&D.o2.rows.length)pair(D.o2.rows,D.o2.times,{name:"O₂",unit:"O₂ (%)",dmin:Math.min(...depth.map(d=>parseFloat(d)).filter((d,i)=>D.o2.rows.some(r=>r[2][i]!=null))),trend:"oTrend",leg:"oTrendLeg",prof:"oProf",sm:"osm",panels:depth.map((d,i)=>({t:d,col:i,c:DC[i],own:false})).filter(p=>D.o2.rows.some(r=>r[2][p.col]!=null))});
  {const setNut=k=>{window._nut=k;document.getElementById("nutN").hidden=k!=="n";document.getElementById("nutP").hidden=k!=="p";document.getElementById("nutH").hidden=k!=="h";document.getElementById("nutO").hidden=k!=="o";
    document.querySelectorAll("#nutBtn button").forEach(b=>{const on=b.dataset.k===k;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})};
   document.querySelectorAll("#nutBtn button").forEach(b=>b.onclick=()=>setNut(b.dataset.k));setNut(window._nut||"n")}
