@@ -109,7 +109,7 @@ const GT=id=>`<span class="gtools"><button type="button" data-copy="${id}" title
 /* render a registered chart at a fixed size with its title and legend, as a PNG blob */
 async function chartPng(id){const c=CH[id];if(!c)return null;const W=820,H=560,host=document.createElement("div");
  host.style.cssText=`position:fixed;left:-10000px;top:0;width:${W}px;height:${H}px`;document.body.appendChild(host);
- try{c.draw(host,{w:W,h:H});const sv=host.querySelector("svg");if(!sv)return null;
+ try{c.draw(host,{w:W,h:H,exp:1});const sv=host.querySelector("svg");if(!sv)return null;
   const props=["fill","stroke","stroke-width","stroke-dasharray","stroke-opacity","opacity","font-size","font-family","font-weight","visibility"];
   const src=[sv,...sv.querySelectorAll("*")],cl=sv.cloneNode(true),dst=[cl,...cl.querySelectorAll("*")];
   src.forEach((e,i)=>{const cs=getComputedStyle(e);props.forEach(p=>{const v=cs.getPropertyValue(p);if(v)dst[i].style.setProperty(p,v)})});
@@ -150,7 +150,7 @@ function line(el,series,o){
  for(let y=yr.lo;y<=yr.hi+1e-9;y+=yr.st){g+=`<line class="gr" x1="${L}" x2="${W-R}" y1="${Y(y)}" y2="${Y(y)}"/><text class="tk" x="${L-6}" y="${Y(y)+4}" text-anchor="end">${fmt(y)}</text>`}
  const xstep=big&&!o.xcats&&(xmax-xmin)<=8?0.5:1;
  if(o.xcats){o.xcats.forEach((c,i)=>g+=`<text class="tk" x="${X(i)}" y="${H-B+16}" text-anchor="middle">${c}</text>`)}
- else if(o.dates){const m0=Math.ceil(dms(xmin)/864e5)*864e5;const nd=Math.floor((dms(xmax)-m0)/864e5)+1;const every=!big&&nd>7?2:1;for(let k=0;k<nd;k+=every){const x=(m0+k*864e5-T0)/864e5;if(big)g+=`<line class="gr" x1="${X(x)}" x2="${X(x)}" y1="${T}" y2="${H-B}"/>`;g+=`<text class="tk" x="${X(x)}" y="${H-B+16}" text-anchor="middle">${dlab(x)}</text>`}}
+ else if(o.dates){const m0=Math.ceil(dms(xmin)/864e5)*864e5;const nd=Math.floor((dms(xmax)-m0)/864e5)+1;let every=!big&&nd>7?2:1;if(o.exp){const ppd=(W-L-R)/Math.max(1e-9,xmax-xmin),need=Math.ceil(72/ppd);every=[1,2,3,4,5,7,10,14,21,28].find(v=>v>=need)||Math.ceil(need/7)*7}for(let k=0;k<nd;k+=every){const x=(m0+k*864e5-T0)/864e5;if(big)g+=`<line class="gr" x1="${X(x)}" x2="${X(x)}" y1="${T}" y2="${H-B}"/>`;g+=`<text class="tk" x="${X(x)}" y="${H-B+16}" text-anchor="middle">${dlab(x)}</text>`}}
  else for(let x=xmin;x<=xmax+1e-9;x+=xstep){if(big)g+=`<line class="gr" x1="${X(x)}" x2="${X(x)}" y1="${T}" y2="${H-B}"/>`;g+=`<text class="tk" x="${X(x)}" y="${H-B+16}" text-anchor="middle">${+x.toFixed(1)}</text>`}
  g+=`<line class="ax" x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}"/><line class="ax" x1="${L}" x2="${L}" y1="${T}" y2="${H-B}"/>`;
  g+=`<text class="tk" x="${(L+W-R)/2}" y="${H-6}" text-anchor="middle">${o.xt}</text><text class="tk" transform="translate(${big?16:11},${(T+H-B)/2}) rotate(-90)" text-anchor="middle">${o.yt}</text>`;
