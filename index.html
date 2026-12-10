@@ -226,10 +226,17 @@ function dual2(el,A,B,o){
 }
 /* pair two series at the sampling times and compute Pearson r */
 function corrOf(A,B){const pts=[];const sa=A.line?B:A,sb=A.line?A:B;
- sa.pts.forEach(p=>{if(p[1]==null||p[0]==null)return;let best=null,bd=1e9;sb.pts.forEach(q=>{if(q[1]==null||q[0]==null)return;const d=Math.abs(q[0]-p[0]);if(d<bd){bd=d;best=q}});
+ const avg6=sb.line&&!sa.line;/* a sampled value is paired with the mean sensor reading over the 6 h before sampling */
+ sa.pts.forEach(p=>{if(p[1]==null||p[0]==null)return;if(avg6){const w=sb.pts.filter(q=>q[1]!=null&&q[0]!=null&&q[0]<=p[0]+1e-9&&q[0]>=p[0]-0.25);if(w.length){const m=w.reduce((s,q)=>s+q[1],0)/w.length;pts.push(A.line?[m,p[1]]:[p[1],m])}return}let best=null,bd=1e9;sb.pts.forEach(q=>{if(q[1]==null||q[0]==null)return;const d=Math.abs(q[0]-p[0]);if(d<bd){bd=d;best=q}});
   if(best&&bd<=(sb.line?0.1:0.5))pts.push(A.line?[best[1],p[1]]:[p[1],best[1]])});
  const n=pts.length;if(n<3)return{n,r:null,pts};const mx=pts.reduce((s,p)=>s+p[0],0)/n,my=pts.reduce((s,p)=>s+p[1],0)/n;
  let sxy=0,sxx=0,syy=0;pts.forEach(p=>{sxy+=(p[0]-mx)*(p[1]-my);sxx+=(p[0]-mx)**2;syy+=(p[1]-my)**2});return{n,r:sxx&&syy?sxy/Math.sqrt(sxx*syy):null,pts}}
+/* two-sided p for Pearson r (t distribution via regularised incomplete beta) */
+function betacf(a,b,x){let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;if(Math.abs(d)<1e-30)d=1e-30;d=1/d;let h=d;for(let m=1;m<=200;m++){const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<1e-30)d=1e-30;c=1+aa/c;if(Math.abs(c)<1e-30)c=1e-30;d=1/d;h*=d*c;aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<1e-30)d=1e-30;c=1+aa/c;if(Math.abs(c)<1e-30)c=1e-30;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<3e-12)break}return h}
+function lgam(x){const g=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];let y=x,t=x+5.5;t-=(x+0.5)*Math.log(t);let s=1.000000000190015;for(const c of g)s+=c/++y;return -t+Math.log(2.5066282746310005*s/x)}
+function ibeta(a,b,x){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(lgam(a+b)-lgam(a)-lgam(b)+a*Math.log(x)+b*Math.log(1-x));return x<(a+1)/(a+b+2)?bt*betacf(a,b,x)/a:1-bt*betacf(b,a,1-x)/b}
+function pOfR(r,n){if(r==null||n<4)return null;const df=n-2,t2=r*r*df/Math.max(1e-12,1-r*r);return ibeta(df/2,0.5,df/(df+t2))}
+const pTxt=p=>p==null?"":p<0.001?"p < 0.001":"p = "+(p<0.01?p.toFixed(3):p.toFixed(2));
 function scatter(el,A,B,c,o){o=Object.assign({w:400,h:330},o||{});const W=o.w,H=o.h,L=64,R=16,T=16,Bm=50;
  if(c.pts.length<2){el.innerHTML='<div class="empty-state">Not enough matching samples.</div>';return}
  const xs=c.pts.map(p=>p[0]),ys=c.pts.map(p=>p[1]),xr=nice(Math.min(...xs),Math.max(...xs),4),yr=nice(Math.min(...ys),Math.max(...ys),5);
@@ -241,7 +248,19 @@ function scatter(el,A,B,c,o){o=Object.assign({w:400,h:330},o||{});const W=o.w,H=
  g+=`<text class="tk" x="${(L+W-R)/2}" y="${H-8}" text-anchor="middle" style="fill:${A.c};font-weight:600">${A.unit}</text><text class="tk" transform="translate(14,${(T+H-Bm)/2}) rotate(-90)" text-anchor="middle" style="fill:${B.c};font-weight:600">${B.unit}</text>`;
  const n=c.pts.length,mx=xs.reduce((a,b)=>a+b,0)/n,my=ys.reduce((a,b)=>a+b,0)/n;let sxy=0,sxx=0;c.pts.forEach(p=>{sxy+=(p[0]-mx)*(p[1]-my);sxx+=(p[0]-mx)**2});
  if(sxx){const sl=sxy/sxx,ic=my-sl*mx,x1=Math.min(...xs),x2=Math.max(...xs);g+=`<line x1="${X(x1)}" y1="${Y(ic+sl*x1)}" x2="${X(x2)}" y2="${Y(ic+sl*x2)}" stroke="var(--axis)" stroke-width="2" stroke-dasharray="6,4"/>`}
- c.pts.forEach(p=>g+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="6" fill="#1e4e8c" opacity=".85"><title>${fmt(p[0])}, ${fmt(p[1])}</title></circle>`);
+ c.pts.forEach(p=>g+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="6" fill="${p[2]||"#1e4e8c"}" opacity=".85"><title>${fmt(p[0])}, ${fmt(p[1])}</title></circle>`);
+ if(c.r!=null)g+=`<text class="tk rbx" x="${W-R-6}" y="${T+16}" text-anchor="end" style="font-weight:600;fill:var(--ink)">r = ${c.r.toFixed(2)}, ${pTxt(pOfR(c.r,c.n))}, n = ${c.n}</text>`;
+ el.innerHTML=g+`</svg>`}
+/* bar chart of r per depth */
+function rbars(el,items,o){o=Object.assign({w:400,h:330},o||{});const W=o.w,H=o.h,L=56,Rm=16,T=24,Bm=60;
+ const Y=v=>T+(1-v)/2*(H-T-Bm),bw=(W-L-Rm)/Math.max(items.length,1);let g=`<svg viewBox="0 0 ${W} ${H}">`;
+ for(let v=-1;v<=1.0001;v+=0.5)g+=`<line class="gr" x1="${L}" x2="${W-Rm}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tk" x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`;
+ items.forEach((it,i)=>{const cx=L+bw*(i+.5),x=cx-bw*.3;g+=`<text class="tk" x="${cx}" y="${H-Bm+18}" text-anchor="middle">${it.t}</text>`;
+  if(it.r==null){g+=`<text class="tk" x="${cx}" y="${Y(0)-8}" text-anchor="middle">n/a</text>`;return}
+  const y0=Y(0),y1=Y(it.r);g+=`<rect x="${x}" y="${Math.min(y0,y1)}" width="${bw*.6}" height="${Math.max(1,Math.abs(y1-y0))}" fill="${it.c}"><title>r = ${it.r.toFixed(2)}, ${pTxt(it.p)}, n = ${it.n}</title></rect>`;
+  g+=`<text x="${cx}" y="${it.r<0?y1+18:y1-6}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">${it.r.toFixed(2)}${it.p!=null&&it.p<0.05?"*":""}</text>`});
+ g+=`<line class="ax" x1="${L}" x2="${W-Rm}" y1="${Y(0)}" y2="${Y(0)}"/><line class="ax" x1="${L}" x2="${L}" y1="${T}" y2="${H-Bm}"/>`;
+ g+=`<text class="tk" x="${(L+W-Rm)/2}" y="${H-8}" text-anchor="middle" style="font-weight:600">Depth  (* p < 0.05)</text><text class="tk" transform="translate(14,${(T+H-Bm)/2}) rotate(-90)" text-anchor="middle" style="font-weight:600">Pearson r within depth</text>`;
  el.innerHTML=g+`</svg>`}
 
 /* register a chart: draw small, make its card open full screen */
@@ -274,7 +293,7 @@ function render(){
  m.innerHTML=`<section id="fda"><h2>FDA activity</h2><div class="row r2"><div class="card zoom"><div class="ct">FDA activity – depth profile (latest vs previous)</div><div id="trend"></div><div class="leg" id="trendLeg"></div></div><div class="card"><div class="ct">FDA activity over time – one graph per depth + drainage</div><div class="smg" id="prof"></div><div class="note" style="text-align:center">Depths share one scale; Drainage has its own because its values are much higher · latest value labelled · click a graph to enlarge</div></div></div></section><section id="nutrients"><h2>Soil chemistry</h2><div class="ctrl" id="nutBtn" role="group" aria-label="Nutrient"><button type="button" data-k="n">Nitrate</button><button type="button" data-k="p">Phosphorus</button><button type="button" data-k="h">pH</button><button type="button" data-k="o">O₂</button></div><div id="nutN">${D.nitrate&&D.nitrate.rows.length?`<div class="row r2"><div class="card zoom"><div class="ct">Nitrate – depth profile (latest vs previous)</div><div id="nTrend"></div><div class="leg" id="nTrendLeg"></div></div><div class="card"><div class="ct">Nitrate over time – one graph per depth</div><div class="smg" id="nProf"></div></div></div>`:`<div class="card empty-state">No nitrate results yet.</div>`}</div><div id="nutP" hidden>${D.phosphate&&D.phosphate.rows.length?`<div class="row r2"><div class="card zoom"><div class="ct">Phosphorus (PO₄) – depth profile (latest vs previous)</div><div id="pTrend"></div><div class="leg" id="pTrendLeg"></div></div><div class="card"><div class="ct">Phosphorus (PO₄) over time – one graph per depth</div><div class="smg" id="pProf"></div></div></div><div class="note">Pore water measured undiluted by the ascorbic acid (molybdenum blue) method at 880 nm. Concentrations from the standard curve${D.phosphate.curve?` (A = ${D.phosphate.curve.slope} × C + ${D.phosphate.curve.intercept}, R² = ${D.phosphate.curve.r2})`:""}, in mg PO₄/L. The nutrient medium added 177 mg PO₄/L.</div>`:`<div class="card empty-state">No phosphorus results yet.</div>`}</div><div id="nutH" hidden>${D.ph&&D.ph.rows.length?`<div class="row r2"><div class="card zoom"><div class="ct">pH – depth profile (latest vs previous)</div><div id="hTrend"></div><div class="leg" id="hTrendLeg"></div></div><div class="card"><div class="ct">pH over time – one graph per depth + drainage + control</div><div class="smg" id="hProf"></div></div></div>`:`<div class="card empty-state">No pH results yet.</div>`}</div><div id="nutO" hidden>${D.o2&&D.o2.rows.length?`<div class="row r2"><div class="card zoom"><div class="ct">O₂ – depth profile (latest vs previous)</div><div id="oTrend"></div><div class="leg" id="oTrendLeg"></div></div><div class="card"><div class="ct">O₂ over time – one graph per depth</div><div class="smg" id="oProf"></div></div></div><div class="note">Soil-gas O₂ from the "O2 …" files: for each depth, the lowest O₂ reading after the port was opened. Outside air is about 20.9 %.${(D.o2.warnings||[]).length?`<br><b>Check:</b> ${D.o2.warnings.join("; ")}.`:""}</div>`:`<div class="card empty-state">No O₂ results yet.</div>`}</div></section>
 <section id="compare"><h2>Compare sensors</h2><div class="card"><div class="sbar"><span class="sl">Show sensors</span><div class="ctrl" id="sbtn"></div><span class="sn">Also applies to All sensor graphs</span></div><div class="ctrl" id="pbtn"></div><div class="zoom" style="border-radius:8px"><div id="cmp"></div></div><div class="leg" id="cmpLeg"></div></div></section>
 
-<section id="corr"><h2>Compare two measurements</h2><div class="card"><div class="cpick"><label>Measurement 1 <select id="cA"></select></label><label>Measurement 2 <select id="cB"></select></label><label>Where <select id="cW"></select></label><span class="rbox" id="cR"></span></div><div class="drange"><span class="dl">Dates</span><span class="dv" id="dFrom"></span><div class="dslider"><div class="dtrack"><div class="dfill" id="dFill"></div></div><input type="range" id="d0" aria-label="Start date"><input type="range" id="d1" aria-label="End date"></div><span class="dv" id="dTo"></span><button type="button" id="dAll">All dates</button></div><div class="row r2c"><div class="zoom" style="border-radius:8px"><div class="ct" id="cT1"></div><div id="cTime"></div></div><div class="zoom" style="border-radius:8px"><div class="ct">Scatter at matching sampling times</div><div id="cSc"></div></div></div></div></section>
+<section id="corr"><h2>Compare two measurements</h2><div class="card"><div class="cpick"><label>Measurement 1 <select id="cA"></select></label><label>Measurement 2 <select id="cB"></select></label><label>Where <select id="cW"></select></label><span class="rbox" id="cR"></span></div><div class="drange"><span class="dl">Dates</span><span class="dv" id="dFrom"></span><div class="dslider"><div class="dtrack"><div class="dfill" id="dFill"></div></div><input type="range" id="d0" aria-label="Start date"><input type="range" id="d1" aria-label="End date"></div><span class="dv" id="dTo"></span><button type="button" id="dAll">All dates</button></div><div class="row r2c"><div class="zoom" style="border-radius:8px"><div class="ct" id="cT1"></div><div id="cTime"></div></div><div class="zoom" style="border-radius:8px"><div class="ct" id="cScT">Scatter at matching sampling times</div><div id="cSc"></div></div></div></div></section>
 <section id="grid"><h2>All sensor graphs</h2><div class="gwrap"><div class="grid" id="g"></div></div><div class="note">Hourly averages of 5-minute logger readings (CR300 TDT sensors 1, 2, 3, 5; TDR control). Click any graph to open it full screen. EC unit for sensors 1–5 not given in source data.</div></section>`;
  const f0=F.rows[0],f1=F.rows[F.rows.length-1];const avg=a=>{a=a.filter(v=>v!=null);return a.reduce((x,y)=>x+y,0)/a.length};const f2=v=>v==null?"–":v.toFixed(2);
 
@@ -351,9 +370,10 @@ function render(){
   const opt=(el,obj,sel)=>{el.innerHTML=Object.entries(obj).map(([k,v])=>`<option value="${k}"${k===sel?" selected":""}>${v.name||v.t}</option>`).join("")};
   const cA=document.getElementById("cA"),cB=document.getElementById("cB"),cW=document.getElementById("cW");
   const st=window._corrSel||{a:"fda",b:"no3",w:"0.5 m"};
-  opt(cA,M,st.a);opt(cB,M,st.b);cW.innerHTML=WH.map(w=>`<option value="${w.k}"${w.k===st.w?" selected":""}>${w.t}</option>`).join("");
+  opt(cA,M,st.a);opt(cB,M,st.b);cW.innerHTML=WH.map(w=>`<option value="${w.k}"${w.k===st.w?" selected":""}>${w.t}</option>`).join("")+`<option value="dev"${st.w==="dev"?" selected":""}>All depths – deviation from depth mean</option>`;
   const d0=document.getElementById("d0"),d1=document.getElementById("d1");
-  const draw=(keepRange)=>{window._corrSel={a:cA.value,b:cB.value,w:cW.value};const w=WH.find(x=>x.k===cW.value),ma=M[cA.value],mb=M[cB.value];
+  const draw=(keepRange)=>{window._corrSel={a:cA.value,b:cB.value,w:cW.value};if(cW.value==="dev")return drawDev(keepRange);const w=WH.find(x=>x.k===cW.value),ma=M[cA.value],mb=M[cB.value];
+   document.getElementById("cScT").innerHTML="Scatter at matching sampling times";
    const Af={name:ma.name,unit:ma.unit,line:ma.line,c:"#E07B39",pts:ma.get(w)},Bf={name:mb.name,unit:mb.unit,line:mb.line,c:"#2F6FB3",pts:mb.get(w)};
    const xsAll=[...Af.pts,...Bf.pts].filter(p=>p[0]!=null&&p[1]!=null).map(p=>p[0]);
    const lo=xsAll.length?Math.floor(Math.min(...xsAll)*24)/24:0,hi=xsAll.length?Math.ceil(Math.max(...xsAll)*24)/24:1;
@@ -370,6 +390,29 @@ function render(){
    document.getElementById("cT1").textContent=`${A.name} and ${B.name} over time – ${w.t}`;
    chart("cTime",`${A.name} vs ${B.name} – ${w.t}`,(el,o)=>dual2(el,A,B,Object.assign({},o||{},{x0,x1})),()=>`<span><i style="background:${A.c}"></i>${A.name} (left axis)</span><span><i style="background:${B.c}"></i>${B.name} (right axis)</span>`);
    chart("cSc",`${A.name} vs ${B.name} – scatter – ${w.t}`,(el,o)=>scatter(el,A,B,c,o))};
+  const drawDev=(keepRange)=>{const ma=M[cA.value],mb=M[cB.value],DW=WH.slice(0,5);
+   const per=DW.map(w=>({w,a:ma.get(w),b:mb.get(w)}));
+   const xsAll=per.flatMap(q=>[...q.a,...q.b]).filter(p=>p[0]!=null&&p[1]!=null).map(p=>p[0]);
+   const lo=xsAll.length?Math.floor(Math.min(...xsAll)*24)/24:0,hi=xsAll.length?Math.ceil(Math.max(...xsAll)*24)/24:1;
+   [d0,d1].forEach(e=>{e.min=lo;e.max=hi;e.step=1/24});
+   const RR=window._corrFull===false?window._corrRange:null;let x0=RR&&keepRange!==false?Math.max(lo,Math.min(RR[0],hi)):lo,x1=RR&&keepRange!==false?Math.min(hi,Math.max(RR[1],lo)):hi;if(x1<=x0){x0=lo;x1=hi}
+   d0.value=x0;d1.value=x1;window._corrRange=[x0,x1];
+   const pc=v=>hi>lo?(v-lo)/(hi-lo)*100:0,fl=document.getElementById("dFill");fl.style.left=pc(x0)+"%";fl.style.width=(pc(x1)-pc(x0))+"%";
+   document.getElementById("dFrom").textContent=dtime(x0);document.getElementById("dTo").textContent=dtime(x1);
+   const inR=p=>p[0]!=null&&p[0]>=x0-1e-6&&p[0]<=x1+1e-6,all=[],bars=[];
+   per.forEach((q,i)=>{const A={name:ma.name,unit:ma.unit,line:ma.line,pts:q.a.filter(inR)},B={name:mb.name,unit:mb.unit,line:mb.line,pts:q.b.filter(inR)};
+    const c=corrOf(A,B);bars.push({t:q.w.k,r:c.r,n:c.n,p:pOfR(c.r,c.n),c:DC[i]});
+    if(c.pts.length>=3){const mx=c.pts.reduce((s,p)=>s+p[0],0)/c.pts.length,my=c.pts.reduce((s,p)=>s+p[1],0)/c.pts.length;c.pts.forEach(p=>all.push([p[0]-mx,p[1]-my,DC[i]]))}});
+   const n=all.length;let r=null;if(n>=3){const mx=all.reduce((s,p)=>s+p[0],0)/n,my=all.reduce((s,p)=>s+p[1],0)/n;let sxy=0,sxx=0,syy=0;all.forEach(p=>{sxy+=(p[0]-mx)*(p[1]-my);sxx+=(p[0]-mx)**2;syy+=(p[1]-my)**2});r=sxx&&syy?sxy/Math.sqrt(sxx*syy):null}
+   const c={n,r,pts:all},p=pOfR(r,n);
+   document.getElementById("cR").textContent=r==null?`Not enough matching samples (n = ${n})`:`r = ${r.toFixed(2)}  ·  ${pTxt(p)}  ·  n = ${n}`;
+   const sh=u=>u.replace(/\s*\(.*\)$/,""),un=u=>{const m=u.match(/\(([^)]*)\)$/);return m?` (${m[1]})`:""};
+   const A={name:ma.name,unit:`${sh(ma.unit)} – deviation from depth mean${un(ma.unit)}`,c:"#1f2937"},B={name:mb.name,unit:`${sh(mb.unit)} – deviation from depth mean${un(mb.unit)}`,c:"#1f2937"};
+   const leg=()=>DW.map((w,i)=>bars[i].r!=null?`<span><i style="background:${DC[i]}"></i>${w.k}</span>`:"").join("");
+   document.getElementById("cT1").textContent=`${ma.name} vs ${mb.name} – r within each depth`;
+   document.getElementById("cScT").innerHTML="All depths – deviation from each depth's mean<div class=\"leg\" style=\"margin-top:2px\">"+leg()+"</div>";
+   chart("cTime",`${ma.name} vs ${mb.name} – r within each depth`,(el,o)=>rbars(el,bars,o));
+   chart("cSc",`${ma.name} vs ${mb.name} – deviation from depth mean, all depths`,(el,o)=>scatter(el,A,B,c,o),leg)};
   [cA,cB,cW].forEach(e=>e.onchange=()=>draw(true));
   const slide=e=>{let a=+d0.value,b=+d1.value;if(a>b-1/24){if(e.target===d0)a=b-1/24;else b=a+1/24;d0.value=a;d1.value=b}window._corrRange=[a,b];window._corrFull=false;draw(true)};
   d0.oninput=slide;d1.oninput=slide;document.getElementById("dAll").onclick=()=>{window._corrRange=null;window._corrFull=true;draw(false)};draw(true);}
